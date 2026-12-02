@@ -1,0 +1,86 @@
+# Releases a package when a pull request that names its version is merged.
+#
+# The pull request says the version in its description, on a line of its own:
+#
+#   Release: **1.2.0**
+#
+# On merge the tag and the GitHub release are created at the merge commit, with the
+# description as release notes (without that line and the generated footer). A pull
+# request without the line releases nothing. The version must be X.Y.Z, new, and
+# greater than the latest release tag; otherwise the job fails and nothing is created.
+#
+#   on:
+#     pull_request:
+#       types: [closed]
+#       branches: [main]
+#   permissions:
+#     contents: write
+#   jobs:
+#     release:
+#       if: github.event.pull_request.merged
+#       uses: EugeneErg/workflows/.github/workflows/release.yml@main
+name: Release
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.merged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0 # the tags, to compare with the latest
+
+      - name: Release the version the pull request names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # untrusted text: read from the environment, never put into the script
+          BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          body=$(printf '%s' "${BODY:-}" | tr -d '\r')
+          version=$(printf '%s\n' "$body" | sed -nE 's/^[[:space:]]*Release:[[:space:]]*\*\*v?([^*[:space:]]+)\*\*.*$/\1/p' | head -n1)
+
+          if [ -z "$version" ]; then
+            echo "No 'Release: **X.Y.Z**' line: nothing to release."
+            exit 0
+          fi
+
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::'$version' is not a version X.Y.Z."
+            exit 1
+          fi
+
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "::error::$version is already released."
+            exit 1
+          fi
+
+          latest=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1 || true)
+
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)" != "$version" ]; then
+            echo "::error::$version is not greater than the latest release $latest."
+            exit 1
+          fi
+
+          # the notes: the description without the release line and the generated footer
+          printf '%s\n' "$body" \
+            | sed -E '/^[[:space:]]*Release:[[:space:]]*\*\*/d' \
+            | sed -E '/^🤖 Generated with /,$d' \
+            | cat -s \
+            | awk 'NF { for (; blank > 0; blank--) print ""; print; next } { blank++ }' \
+            > notes.md
+          printf '\n%s (#%s)\n' "$TITLE" "$NUMBER" >> notes.md
+
+          gh release create "$version" --target "$COMMIT" --title "$version" --notes-file notes.md
+          echo "Released $version${latest:+ (after $latest)}."

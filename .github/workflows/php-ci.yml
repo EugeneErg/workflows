@@ -1,0 +1,80 @@
+# Code style, static analysis and tests of a PHP package, on every supported PHP.
+#
+#   jobs:
+#     ci:
+#       uses: EugeneErg/workflows/.github/workflows/php-ci.yml@main
+#       with:                      # all optional
+#         extensions: intl, mbstring
+#         lint-paths: src
+#         min-php: '8.2'           # '' when the package needs the dev tools' PHP anyway
+name: PHP CI
+
+on:
+  workflow_call:
+    inputs:
+      php-versions:
+        description: 'PHP versions for style, analysis and tests (JSON list); dev tools need PHP >= 8.3'
+        type: string
+        default: '["8.3", "8.4"]'
+      extensions:
+        description: PHP extensions to install
+        type: string
+        default: intl, mbstring
+      min-php:
+        description: 'The lowest PHP the package supports, checked by a syntax lint; empty to skip'
+        type: string
+        default: '8.2'
+      lint-paths:
+        description: Paths whose PHP files the syntax lint checks, separated by spaces
+        type: string
+        default: src
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJSON(inputs.php-versions) }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: ${{ inputs.extensions }}
+          coverage: pcov
+
+      - uses: ramsey/composer-install@v3
+
+      - name: Code style (Pint)
+        run: composer lint
+
+      - name: Static analysis (PHPStan, level max)
+        run: composer analyse -- --no-progress
+
+      - name: Tests with coverage
+        run: vendor/bin/phpunit --coverage-text --coverage-filter src
+
+  syntax:
+    name: Syntax on PHP ${{ inputs.min-php }} (minimum supported)
+    if: inputs.min-php != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ inputs.min-php }}
+          coverage: none
+
+      - name: Lint library sources
+        env:
+          LINT_PATHS: ${{ inputs.lint-paths }}
+        # word splitting of the paths is intended
+        run: find $LINT_PATHS -name '*.php' -print0 | xargs -0 -n1 php -l
