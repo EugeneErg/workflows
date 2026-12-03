@@ -19,10 +19,17 @@
 #     release:
 #       if: github.event.pull_request.merged
 #       uses: EugeneErg/workflows/.github/workflows/release.yml@main
+#
+# The output "version" is the version released, empty when nothing was: a job of the caller can build
+# and attach files to the release (needs: release, if: needs.release.outputs.version != '').
 name: Release
 
 on:
   workflow_call:
+    outputs:
+      version:
+        description: The version released; empty when the pull request names none
+        value: ${{ jobs.release.outputs.version }}
 
 permissions:
   contents: write
@@ -32,6 +39,8 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     if: github.event.pull_request.merged
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +48,7 @@ jobs:
           fetch-depth: 0 # the tags, to compare with the latest
 
       - name: Release the version the pull request names
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           # untrusted text: read from the environment, never put into the script
@@ -85,4 +95,5 @@ jobs:
           printf '\n%s (#%s)\n' "$TITLE" "$NUMBER" >> notes.md
 
           gh release create "$version" --target "$COMMIT" --title "$version" --notes-file notes.md
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Released $version${latest:+ (after $latest)}."
