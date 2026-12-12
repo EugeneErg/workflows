@@ -64,3 +64,11 @@ jobs:
     if: github.event.pull_request.merged
     uses: EugeneErg/workflows/.github/workflows/release.yml@main
 ```
+
+A package whose tags start with `v` (`v1.2.0`) passes the prefix; the line may name the version with it or without it:
+
+```yaml
+    uses: EugeneErg/workflows/.github/workflows/release.yml@main
+    with:
+      tag-prefix: v
+```
