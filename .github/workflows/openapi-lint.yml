@@ -1,0 +1,71 @@
+# The OpenAPI documents a package writes, checked by Redocly: the structure of the version they declare, and that
+# every reference leads somewhere — across files too.
+#
+#   jobs:
+#     openapi:
+#       uses: EugeneErg/workflows/.github/workflows/openapi-lint.yml@main
+#       with:
+#         command: php tests/bin/write-openapi.php build/openapi
+#         documents: build/openapi/openapi.json
+name: OpenAPI lint
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: The command that writes the documents, run after composer install
+        type: string
+        required: true
+      documents:
+        description: The documents to lint, separated by spaces; a file they refer to is checked through them
+        type: string
+        required: true
+      php-version:
+        description: PHP the command runs on
+        type: string
+        default: '8.4'
+      extensions:
+        description: PHP extensions to install
+        type: string
+        default: intl, mbstring
+      redocly-version:
+        description: The major version of @redocly/cli
+        type: string
+        default: '2'
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Redocly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+
+      - uses: ramsey/composer-install@v3
+
+      - name: Write the documents
+        run: ${{ inputs.command }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # only the structure and the references: the style rules of the recommended set are a matter of taste, and
+      # a document written from code cannot follow them anyway (a description for every operation, say)
+      - name: Lint
+        env:
+          DOCUMENTS: ${{ inputs.documents }}
+          REDOCLY: ${{ inputs.redocly-version }}
+        run: |
+          config="$RUNNER_TEMP/redocly.yaml"
+          printf 'rules:\n  struct: error\n  no-unresolved-refs: error\n' > "$config"
+          # word splitting of the documents is intended
+          npx --yes "@redocly/cli@$REDOCLY" lint --config "$config" $DOCUMENTS
