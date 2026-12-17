@@ -41,10 +41,18 @@ A pull request names the version it releases, on a line of its description:
 Release: **1.2.0**
 ```
 
+Or it names the part of the version it raises — `major`, `minor` or `patch` — and the version is counted at the
+merge from the latest release tag (`0.0.0` before the first), so pull requests open at the same time never claim
+one number:
+
+```markdown
+Release: **minor**
+```
+
 When it is merged into `main`, the tag and the GitHub release are made at the merge commit, with the description
 as notes (without that line and the generated footer); Packagist takes the tag from its webhook. A pull request
-without the line (docs, chores) releases nothing. The job fails, creating nothing, when the version is not
-`X.Y.Z`, is released already or is not greater than the latest release. To release another version, edit the
+without the line (docs, chores) releases nothing. The job fails, creating nothing, when the version is neither
+`X.Y.Z` nor `major`, `minor` or `patch`, is released already or is not greater than the latest release. To release another version, edit the
 line before merging.
 
 ```yaml
