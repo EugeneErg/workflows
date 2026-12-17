@@ -72,3 +72,37 @@ A package whose tags start with `v` (`v1.2.0`) passes the prefix; the line may n
     with:
       tag-prefix: v
 ```
+
+## OpenAPI lint — `openapi-lint.yml`
+
+The OpenAPI documents a package writes, checked by Redocly: `struct` (the schema of the version the document
+declares) and `no-unresolved-refs` (every `$ref` leads somewhere, across files too). The style rules of Redocly's
+recommended set are left out: they are a matter of taste, and a document written from code cannot follow them.
+
+```yaml
+# .github/workflows/openapi.yml
+name: OpenAPI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  openapi:
+    uses: EugeneErg/workflows/.github/workflows/openapi-lint.yml@main
+    with:
+      command: php tests/bin/write-openapi.php build/openapi
+      documents: build/openapi/openapi.json
+```
+
+| Input | Default | |
+|---|---|---|
+| `command` | | writes the documents, after `composer install` |
+| `documents` | | the documents to lint, separated by spaces; the files they refer to are checked through them |
+| `php-version` | `8.4` | |
+| `extensions` | `intl, mbstring` | |
+| `redocly-version` | `2` | major version of `@redocly/cli` |
