@@ -4,6 +4,11 @@
 #
 #   Release: **1.2.0**
 #
+# or names the part of the version it raises, and the version is counted at the merge from the latest
+# release tag, so two pull requests open at once do not race for one number:
+#
+#   Release: **minor**      (major, minor or patch: 1.2.3 → 2.0.0, 1.3.0, 1.2.4; 0.0.0 before the first)
+#
 # On merge the tag and the GitHub release are created at the merge commit, with the
 # description as release notes (without that line and the generated footer). A pull
 # request without the line releases nothing. The version must be X.Y.Z, new, and
@@ -75,8 +80,21 @@ jobs:
             exit 0
           fi
 
+          latest=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1 || true)
+
+          case "$version" in
+            major|minor|patch)
+              IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+              case "$version" in
+                major) version="$((major + 1)).0.0" ;;
+                minor) version="$major.$((minor + 1)).0" ;;
+                patch) version="$major.$minor.$((patch + 1))" ;;
+              esac
+              ;;
+          esac
+
           if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-            echo "::error::'$version' is not a version X.Y.Z."
+            echo "::error::'$version' is no version X.Y.Z, nor major, minor or patch."
             exit 1
           fi
 
@@ -86,8 +104,6 @@ jobs:
             echo "::error::$tag is already released."
             exit 1
           fi
-
-          latest=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1 || true)
 
           if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)" != "$version" ]; then
             echo "::error::$version is not greater than the latest release $latest."
