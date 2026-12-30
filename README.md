@@ -55,6 +55,10 @@ without the line (docs, chores) releases nothing. The job fails, creating nothin
 `X.Y.Z` nor `major`, `minor` or `patch`, is released already or is not greater than the latest release. To release another version, edit the
 line before merging.
 
+Pull requests may be merged one right after another: they are released one by one, in the order of the merges. Should
+GitHub start a later one first, the earlier one is in its release already: its notes are added there and no version is
+made for it.
+
 ```yaml
 # .github/workflows/release.yml
 name: Release
